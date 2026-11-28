@@ -1,6 +1,10 @@
 import unittest
 
-from training.prepare_traffic_signs_raw import yolo_to_coco
+from training.prepare_traffic_signs_raw import (
+    MAX_IMAGE_PIXELS,
+    validate_image_dimensions,
+    yolo_to_coco,
+)
 
 
 class TrafficSignsRawConversionTests(unittest.TestCase):
@@ -21,6 +25,24 @@ class TrafficSignsRawConversionTests(unittest.TestCase):
     def test_rejects_unknown_class(self):
         with self.assertRaises(ValueError):
             yolo_to_coco("2 0.5 0.5 0.2 0.2", 100, 100)
+
+    def test_accepts_dimensions_at_pixel_limit(self):
+        width, height = validate_image_dimensions(8000, 5000, "valid.jpg")
+        self.assertEqual(width * height, MAX_IMAGE_PIXELS)
+
+    def test_rejects_dimensions_above_pixel_limit(self):
+        with self.assertRaisesRegex(ValueError, "überschreitet das Limit"):
+            validate_image_dimensions(8001, 5000, "too-large.jpg")
+
+    def test_rejects_zero_or_negative_dimensions(self):
+        for dimensions in ((0, 100), (100, 0), (-1, 100)):
+            with self.subTest(dimensions=dimensions):
+                with self.assertRaisesRegex(ValueError, "Ungültige Bildmaße"):
+                    validate_image_dimensions(*dimensions, "invalid.jpg")
+
+    def test_rejects_boolean_dimensions(self):
+        with self.assertRaisesRegex(ValueError, "Ungültige Bildmaße"):
+            validate_image_dimensions(True, 100, "invalid.jpg")
 
 
 if __name__ == "__main__":
