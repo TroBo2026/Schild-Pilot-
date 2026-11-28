@@ -13,11 +13,24 @@ from pathlib import Path
 from PIL import Image
 
 CLASS_NAMES = ["Traffic Sign", "Damaged Traffic Sign"]
+MAX_IMAGE_PIXELS = 40_000_000
 SPLITS = {
     "train": ("Train_Data/images/train", "Train_Data/labels/train"),
     "val": ("Train_Data/images/val", "Train_Data/labels/val"),
     "test": ("Train_Data/test/images", "Train_Data/test/labels"),
 }
+
+
+def validate_image_dimensions(width: object, height: object, image_path: Path | str) -> tuple[int, int]:
+    """Reject invalid or excessively large raster dimensions before verification."""
+    if type(width) is not int or type(height) is not int or width <= 0 or height <= 0:
+        raise ValueError(f"Ungültige Bildmaße: {image_path}")
+    if width * height > MAX_IMAGE_PIXELS:
+        raise ValueError(
+            f"Bild überschreitet das Limit von {MAX_IMAGE_PIXELS:,} Pixeln "
+            f"({width}x{height}): {image_path}"
+        )
+    return width, height
 
 
 def yolo_to_coco(line: str, image_width: int, image_height: int) -> tuple[int, list[float]]:
@@ -54,7 +67,10 @@ def convert(source: Path, output: Path, license_file: Path) -> dict:
     if not (source / "README.md").is_file() or "TrafficSigns-Raw" not in (source / "README.md").read_text(encoding="utf-8"):
         raise ValueError("TrafficSigns-Raw-README fehlt oder stimmt nicht.")
     report = {"source": str(source), "license": "CC BY 4.0", "splits": {},
-              "boundary_clipped_boxes": 0, "notes": ["Boxes crossing image borders are clipped to the visible image area; fully invisible boxes are rejected."]}
+              "boundary_clipped_boxes": 0,
+              "max_image_pixels": MAX_IMAGE_PIXELS,
+              "notes": ["Boxes crossing image borders are clipped to the visible image area; fully invisible boxes are rejected.",
+                        f"Images larger than {MAX_IMAGE_PIXELS} pixels are rejected before verification."]}
     for split, (image_rel, label_rel) in SPLITS.items():
         image_dir, label_dir = source / image_rel, source / label_rel
         if not image_dir.is_dir() or not label_dir.is_dir():
@@ -72,11 +88,12 @@ def convert(source: Path, output: Path, license_file: Path) -> dict:
             if not label_path.is_file():
                 missing_labels.append(image_path.name)
                 continue
-            with Image.open(image_path) as im:
-                width, height = im.size
-                im.verify()
-            if width <= 0 or height <= 0:
-                raise ValueError(f"Ungültige Bildmaße: {image_path}")
+            try:
+                with Image.open(image_path) as im:
+                    width, height = validate_image_dimensions(*im.size, image_path)
+                    im.verify()
+            except Image.DecompressionBombError as exc:
+                raise ValueError(f"Bild überschreitet Pillow-Sicherheitsgrenzen: {image_path}") from exc
             copied_name = image_path.name
             shutil.copy2(image_path, out_images / copied_name)
             coco_images.append({"id": image_id, "file_name": copied_name, "width": width, "height": height})
