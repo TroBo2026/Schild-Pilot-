@@ -84,21 +84,35 @@ und die zugehörige Lizenznotiz. Cityscapes- und COCO-Unterdaten werden nicht
 extrahiert.
 
 Vor dem Download gilt eine harte Archivgrenze von 450.000.000 Bytes
-(curl --max-filesize plus nachgelagerte Größenprüfung). Die Extraktion prüft
+(`curl --max-filesize` plus nachgelagerte Größenprüfung). Die Extraktion prüft
 vorab und während des Schreibens zusätzlich:
 
 - höchstens 2.000.000.000 Bytes entpackte Daten insgesamt;
 - höchstens 100.000.000 Bytes je Datei;
 - höchstens 20.000 Dateien;
-- keine absoluten Pfade, ..-Komponenten, Backslashes, symbolischen Links,
+- keine absoluten Pfade, `..`-Komponenten, Backslashes, symbolischen Links,
   verschlüsselten Einträge oder doppelten Zielpfade;
 - nur einen neu angelegten Zielordner; bei einem Extraktionsfehler wird dieser
   wieder entfernt.
 
 Die Extraktionslogik liegt in
-training/extract_traffic_signs_raw.py; synthetische ZIP-Fixtures prüfen die
-Grenzen in tests/test_safe_archive_extraction.py. Pillow ist in beiden
+`training/extract_traffic_signs_raw.py`; synthetische ZIP-Fixtures prüfen die
+Grenzen in `tests/test_safe_archive_extraction.py`. Pillow ist in beiden
 betroffenen GitHub-Workflows auf Version 11.3.0 festgelegt.
+
+## Zusätzliche Bildauflösungsgrenze (28.11.2026)
+
+Der COCO-Intake lehnt Rasterbilder mit mehr als 40.000.000 Pixeln ab, bevor
+Pillow die Bilddaten verifiziert. Ungültige oder nicht positive Dimensionen
+werden ebenfalls abgewiesen. Pillow-eigene
+`DecompressionBombError`-Fehler werden in eine verständliche
+Intake-Fehlermeldung übersetzt. Das Limit ist eine Ressourcen-Schutzgrenze für
+diesen Prototyp, keine Aussage über die maximale sinnvolle Auflösung für alle
+künftigen Kameras.
+
+Die Prüfung liegt in `training/prepare_traffic_signs_raw.py` und wird durch
+Unit-Tests für Grenzwert, Überschreitung, ungültige und boolesche Dimensionen
+abgedeckt.
 
 Diese Grenzen sind technische Schutzplanken, keine Garantie für eine
 vollständige oder semantisch korrekte Datensatzprüfung. Der manuelle
