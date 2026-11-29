@@ -110,9 +110,9 @@ Intake-Fehlermeldung übersetzt. Das Limit ist eine Ressourcen-Schutzgrenze für
 diesen Prototyp, keine Aussage über die maximale sinnvolle Auflösung für alle
 künftigen Kameras.
 
-Die Prüfung liegt in `training/prepare_traffic_signs_raw.py` und wird durch
-Unit-Tests für Grenzwert, Überschreitung, ungültige und boolesche Dimensionen
-abgedeckt.
+Der Intake ruft die gemeinsame Prüfung aus
+`training/image_limits.py` auf. Unit-Tests decken Grenzwert, Überschreitung,
+ungültige und boolesche Dimensionen ab.
 
 Die 40-Megapixel-Grenze liegt jetzt zentral in
 `training/image_limits.py` und wird sowohl beim COCO-Intake als auch bei der
