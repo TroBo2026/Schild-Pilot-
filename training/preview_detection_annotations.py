@@ -16,6 +16,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from training.image_limits import validate_image_dimensions
+
 SPLITS = ("train", "val", "test")
 COLORS = ("#f2c14e", "#4ea5d9", "#7bc96f", "#d78bd4", "#f08a5d", "#69c6b3")
 
@@ -86,13 +88,21 @@ def _render_preview(
     categories: dict[int, str],
     max_edge: int,
 ) -> None:
-    with Image.open(source_path) as opened:
-        if opened.size != (image_width, image_height):
-            raise ValueError(
-                f"Bildmaße stimmen nicht mit COCO überein ({source_path.name}): "
-                f"{opened.size} statt {(image_width, image_height)}."
+    try:
+        with Image.open(source_path) as opened:
+            actual_width, actual_height = validate_image_dimensions(
+                *opened.size, source_path
             )
-        image = opened.convert("RGB")
+            if (actual_width, actual_height) != (image_width, image_height):
+                raise ValueError(
+                    f"Bildmaße stimmen nicht mit COCO überein ({source_path.name}): "
+                    f"{(actual_width, actual_height)} statt {(image_width, image_height)}."
+                )
+            image = opened.convert("RGB")
+    except Image.DecompressionBombError as exc:
+        raise ValueError(
+            f"Bild überschreitet Pillow-Sicherheitsgrenzen: {source_path}"
+        ) from exc
 
     scale = min(1.0, max_edge / max(image.size))
     if scale < 1.0:
@@ -225,8 +235,12 @@ def generate_annotation_preview(
         width, height = item.get("width"), item.get("height")
         if not _positive_int(image_id) or image_id in images:
             raise ValueError(f"Ungültige oder doppelte Bild-ID: {image_id}")
-        if not _positive_int(width) or not _positive_int(height):
-            raise ValueError(f"Bild {image_id} benötigt positive Ganzzahl-Dimensionen.")
+        try:
+            width, height = validate_image_dimensions(
+                width, height, f"COCO-Bild {image_id}"
+            )
+        except ValueError as exc:
+            raise ValueError(f"Bild {image_id}: {exc}") from exc
         images[image_id] = {
             "file_name": item.get("file_name"),
             "width": width,
