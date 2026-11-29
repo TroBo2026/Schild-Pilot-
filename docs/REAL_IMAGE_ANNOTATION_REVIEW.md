@@ -114,6 +114,12 @@ Die Prüfung liegt in `training/prepare_traffic_signs_raw.py` und wird durch
 Unit-Tests für Grenzwert, Überschreitung, ungültige und boolesche Dimensionen
 abgedeckt.
 
+Die 40-Megapixel-Grenze liegt jetzt zentral in
+`training/image_limits.py` und wird sowohl beim COCO-Intake als auch bei der
+eigenständigen Vorschauerstellung angewendet. Die Vorschau prüft zusätzlich die
+tatsächlichen Bildmaße vor der RGB-Konvertierung; Pillow-
+`DecompressionBombError` wird als verständlicher Validierungsfehler gemeldet.
+
 Diese Grenzen sind technische Schutzplanken, keine Garantie für eine
 vollständige oder semantisch korrekte Datensatzprüfung. Der manuelle
 Vorschau-Workflow wurde in dieser Entwicklungsrunde nicht gestartet; es wurden
