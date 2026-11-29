@@ -12,25 +12,14 @@ from pathlib import Path
 
 from PIL import Image
 
+from training.image_limits import MAX_IMAGE_PIXELS, validate_image_dimensions
+
 CLASS_NAMES = ["Traffic Sign", "Damaged Traffic Sign"]
-MAX_IMAGE_PIXELS = 40_000_000
 SPLITS = {
     "train": ("Train_Data/images/train", "Train_Data/labels/train"),
     "val": ("Train_Data/images/val", "Train_Data/labels/val"),
     "test": ("Train_Data/test/images", "Train_Data/test/labels"),
 }
-
-
-def validate_image_dimensions(width: object, height: object, image_path: Path | str) -> tuple[int, int]:
-    """Reject invalid or excessively large raster dimensions before verification."""
-    if type(width) is not int or type(height) is not int or width <= 0 or height <= 0:
-        raise ValueError(f"Ungültige Bildmaße: {image_path}")
-    if width * height > MAX_IMAGE_PIXELS:
-        raise ValueError(
-            f"Bild überschreitet das Limit von {MAX_IMAGE_PIXELS:,} Pixeln "
-            f"({width}x{height}): {image_path}"
-        )
-    return width, height
 
 
 def yolo_to_coco(line: str, image_width: int, image_height: int) -> tuple[int, list[float]]:
