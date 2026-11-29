@@ -1,11 +1,15 @@
 import json
 import tempfile
 import unittest
+from unittest.mock import MagicMock, patch
 from pathlib import Path
 
 from PIL import Image
 
-from training.preview_detection_annotations import generate_annotation_preview
+from training.preview_detection_annotations import (
+    _render_preview,
+    generate_annotation_preview,
+)
 
 
 class DetectionAnnotationPreviewTests(unittest.TestCase):
@@ -102,6 +106,43 @@ class DetectionAnnotationPreviewTests(unittest.TestCase):
             annotation_path.write_text(json.dumps(data), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "Bildmaße stimmen nicht"):
                 generate_annotation_preview(root, Path(tmp) / "preview")
+
+    def test_rejects_declared_image_dimensions_above_shared_pixel_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "data"
+            self._make_dataset(root, count=1)
+            annotation_path = root / "val" / "annotations.json"
+            data = json.loads(annotation_path.read_text(encoding="utf-8"))
+            data["images"][0]["width"] = 8000
+            data["images"][0]["height"] = 5001
+            annotation_path.write_text(json.dumps(data), encoding="utf-8")
+
+            with self.assertRaisesRegex(ValueError, "40,000,000 Pixeln"):
+                generate_annotation_preview(root, Path(tmp) / "preview")
+
+    def test_rejects_actual_image_dimensions_before_decoding(self):
+        opened = MagicMock()
+        opened.size = (8000, 5001)
+        context = MagicMock()
+        context.__enter__.return_value = opened
+        context.__exit__.return_value = False
+
+        with patch(
+            "training.preview_detection_annotations.Image.open",
+            return_value=context,
+        ):
+            with self.assertRaisesRegex(ValueError, "40,000,000 Pixeln"):
+                _render_preview(
+                    Path("oversized.jpg"),
+                    Path("preview.jpg"),
+                    8000,
+                    5001,
+                    [],
+                    {},
+                    1600,
+                )
+
+        opened.convert.assert_not_called()
 
 
     def test_sampling_prefers_rare_category_coverage(self):
