@@ -124,3 +124,32 @@ Diese Grenzen sind technische Schutzplanken, keine Garantie für eine
 vollständige oder semantisch korrekte Datensatzprüfung. Der manuelle
 Vorschau-Workflow wurde in dieser Entwicklungsrunde nicht gestartet; es wurden
 keine echten Datensatzbilder heruntergeladen oder als Artefakt veröffentlicht.
+
+
+## Detektor-Trainingsworkflow: zusätzliche Freigabeschranke (01.12.2026)
+
+Der separate Workflow `.github/workflows/real-image-detector.yml` ist weiterhin
+manuell. Zusätzlich wird sein Job nur ausgeführt, wenn der Lauf auf `main`
+gestartet wurde und die boolesche Eingabe `confirm_training` ausdrücklich auf
+`true` gesetzt ist. Der Standardwert ist `false`; ein versehentlicher Start
+führt daher nicht zum Training. Die Annotation-Vorschau bleibt der bevorzugte
+nächste Schritt und benötigt diese Trainingsfreigabe nicht.
+
+Der Trainingsworkflow verwendet jetzt dieselben Schutzmaßnahmen wie der
+Vorschauworkflow:
+
+- maximal 450.000.000 Bytes Downloadgröße und SHA-256-Prüfung;
+- ausschließlich den geprüften `training.extract_traffic_signs_raw`-Extraktor;
+- höchstens 2.000.000.000 Bytes entpackte Daten, 100.000.000 Bytes je Datei
+  und 20.000 Dateien;
+- expliziter Checkout von `main`;
+- festgelegte CPU-Paketversionen für Torch, TorchVision und Pillow;
+- Upload ausschließlich von JSON-Berichten und Lizenznachweis, keine
+  Checkpoints oder Modellgewichte.
+
+Die Workflow-Konfiguration wird durch statische Regressionstests geprüft.
+Diese Tests bestätigen die deklarierte Freigabeschranke und die verwendeten
+Befehle, führen aber weder GitHub Actions noch Datensatzdownload oder Training
+aus. In der Entwicklungsrunde vom 01.12.2026 wurde kein Trainingsworkflow
+gestartet. Die Freigabe zur Ausführung bleibt bis zur manuellen Sichtprüfung
+der Ground-Truth-Vorschau ausgesetzt.

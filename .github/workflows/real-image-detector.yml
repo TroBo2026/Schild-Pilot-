@@ -1,82 +1,89 @@
 name: Real-image traffic sign detector pilot
 
-# CPU detector training took about 80 minutes and produced no true positives
-# in the first baseline. Keep expensive training manual until the pipeline is
-# corrected and reviewed; normal code pushes run the lightweight unit tests.
+# Training remains opt-in and is blocked until the annotation preview has been
+# reviewed. This workflow is manual, main-only, and requires explicit confirmation.
 on:
   workflow_dispatch:
+    inputs:
+      confirm_training:
+        description: "Ich habe die Ground-Truth-Vorschau geprüft und bestätige den begrenzten CPU-Trainingslauf."
+        required: true
+        default: false
+        type: boolean
 
 concurrency:
-  group: schild-pilot-detector-${{ github.ref }}
-  cancel-in-progress: true
+  group: schild-pilot-detector-main
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
   detector-pilot:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_training == true
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
-      - name: Install CPU training dependencies
+
+      - name: Install pinned CPU training dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install "Pillow>=10.0"
-      - name: Download the versioned Zenodo release
+          python -m pip install "torch==2.6.0" "torchvision==0.21.0" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "Pillow==11.3.0"
+
+      - name: Download the versioned Zenodo release with a size limit
         run: |
-          curl --fail --location --retry 3 \
+          set -euo pipefail
+          curl --fail --location --retry 3 --max-filesize 450000000 \
             "https://zenodo.org/records/22052437/files/object-centric-low-data-datasets-v0.2.0.zip?download=1" \
             --output /tmp/traffic-signs-release.zip
+          ARCHIVE_BYTES="$(stat -c '%s' /tmp/traffic-signs-release.zip)"
+          if [ "$ARCHIVE_BYTES" -gt 450000000 ]; then
+            echo "Das Release-Archiv überschreitet das 450-MB-Limit." >&2
+            exit 1
+          fi
+          echo "Archivgröße: $ARCHIVE_BYTES Bytes"
           echo "e1e162d114cfe14b209ab7614511524b0c558db72935d3e32c096f87150aff86  /tmp/traffic-signs-release.zip" | sha256sum --check
-      - name: Extract only TrafficSigns-Raw and its license notice
+
+      - name: Extract only TrafficSigns-Raw and its license notice within strict limits
         run: |
-          python - <<'PY'
-          import zipfile
-          archive = "/tmp/traffic-signs-release.zip"
-          with zipfile.ZipFile(archive) as z:
-              names = z.namelist()
-              raw_readmes = [n for n in names if n.endswith("/traffic_signs_raw/README.md")]
-              license_files = [n for n in names if n.endswith("/LICENSES/traffic_signs_license.txt")]
-              if len(raw_readmes) != 1 or len(license_files) != 1:
-                  raise SystemExit("TrafficSigns-Raw-README oder eindeutige Lizenzdatei fehlt.")
-              raw_prefix = raw_readmes[0].rsplit("README.md", 1)[0]
-              license_path = license_files[0]
-              selected = [n for n in names if n.startswith(raw_prefix) or n == license_path]
-              for name in selected:
-                  if name.startswith("/") or ".." in name.split("/"):
-                      raise SystemExit(f"Unsicherer Archivpfad: {name}")
-              z.extractall("/tmp/traffic-signs-extracted", selected)
-              with open("/tmp/traffic-signs-extracted/traffic_signs_license_path.txt", "w") as f:
-                  f.write(license_path)
-              print(f"Extrahierter Datensatzpfad: {raw_prefix}")
-              print(f"Lizenzdatei: {license_path}")
-          PY
-      - name: Verify license and convert original splits to COCO
+          python -m training.extract_traffic_signs_raw \
+            --archive /tmp/traffic-signs-release.zip \
+            --destination /tmp/traffic-signs-extracted \
+            --max-total-bytes 2000000000 \
+            --max-file-bytes 100000000 \
+            --max-files 20000
+
+      - name: Convert the licensed source and audit all splits
         run: |
-          LICENSE_PATH="$(cat /tmp/traffic-signs-extracted/traffic_signs_license_path.txt)"
-          SOURCE_PATH="$(python - <<'PY'
-          import zipfile
-          with zipfile.ZipFile("/tmp/traffic-signs-release.zip") as z:
-              print(next(n.rsplit("README.md",1)[0] for n in z.namelist() if n.endswith("/traffic_signs_raw/README.md")).rstrip("/"))
-          PY
-          )"
+          set -euo pipefail
+          SOURCE_PATH="$(cat /tmp/traffic-signs-extracted/traffic_signs_raw_source_path.txt)"
+          LICENSE_PATH="$(cat /tmp/traffic-signs-extracted/traffic_signs_raw_license_path.txt)"
           python -m training.prepare_traffic_signs_raw \
             --source "/tmp/traffic-signs-extracted/$SOURCE_PATH" \
             --license-file "/tmp/traffic-signs-extracted/$LICENSE_PATH" \
-            --output data/detection
+            --output data/detection \
+            --report artifacts/traffic_signs_raw_intake.json
           mkdir -p artifacts
           cp "/tmp/traffic-signs-extracted/$LICENSE_PATH" artifacts/traffic_signs_raw_license.txt
-      - name: Audit converted dataset
-        run: python -m training.audit_detection_dataset --data data/detection --output artifacts/detection_audit.json
-      - name: Train compact detector from random initialization and evaluate
+          python -m training.audit_detection_dataset \
+            --data data/detection \
+            --output artifacts/detection_audit.json
+
+      - name: Train the compact detector and evaluate on validation first
         run: python -m training.train_detector --data data/detection --epochs 3 --batch-size 2 --workers 2
-      - name: Upload compact evaluation report (not model weights)
+
+      - name: Upload reports only (never model weights)
         if: always()
         uses: actions/upload-artifact@v4
         with:
