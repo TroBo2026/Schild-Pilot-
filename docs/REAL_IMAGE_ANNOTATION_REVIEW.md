@@ -122,8 +122,8 @@ tatsächlichen Bildmaße vor der RGB-Konvertierung; Pillow-
 
 Diese Grenzen sind technische Schutzplanken, keine Garantie für eine
 vollständige oder semantisch korrekte Datensatzprüfung. Der manuelle
-Vorschau-Workflow wurde in dieser Entwicklungsrunde nicht gestartet; es wurden
-keine echten Datensatzbilder heruntergeladen oder als Artefakt veröffentlicht.
+Vorschau-Workflow wurde am 01.12.2026 erfolgreich ausgeführt; die Ergebnisse
+der anschließenden Sichtprüfung sind unten dokumentiert.
 
 
 ## Detektor-Trainingsworkflow: zusätzliche Freigabeschranke (01.12.2026)
@@ -153,3 +153,53 @@ Befehle, führen aber weder GitHub Actions noch Datensatzdownload oder Training
 aus. In der Entwicklungsrunde vom 01.12.2026 wurde kein Trainingsworkflow
 gestartet. Die Freigabe zur Ausführung bleibt bis zur manuellen Sichtprüfung
 der Ground-Truth-Vorschau ausgesetzt.
+
+
+## Ergebnis der realen Annotation-Vorschau (02.12.2026)
+
+Der manuelle Workflow `Real-image annotation preview (no training)` lief am
+01.12.2026 auf `main` erfolgreich durch (Run
+[46723379898](https://github.com/TroBo2026/Schild-Pilot-/actions/runs/46723379898)).
+Er erzeugte ein Vorschauartefakt mit 12 Bildern aus dem Validierungssplit,
+ausgewählt mit Seed 42. Das Artefakt enthält 20 Ground-Truth-Boxen und deckt
+beide Quellklassen ab. Es enthält keine Modellvorhersagen.
+
+Das technische Audit war erfolgreich: Train 3.167 Bilder / 6.557 Boxen,
+Validation 628 / 1.063 und Test 390 / 629; null Auditfehler, null Warnungen
+und keine gefundenen exakten Duplikate zwischen den Splits. Diese Werte prüfen
+Dateien, IDs, Box-Geometrie und Split-Duplikate, nicht die inhaltliche Richtigkeit
+der Labels.
+
+### Befunde aus der Sichtprüfung der 12 Vorschaubilder
+
+- Die Boxen liegen in mehreren Beispielen plausibel auf sichtbaren Objekten.
+  Das ist nur eine Stichprobenbeobachtung und keine vollständige
+  Box-Qualitätsbewertung.
+- In `preview_008.jpg` ist ein Immobilien-Verkaufsschild („For Sale“) als
+  `Traffic Sign` annotiert. Für die Erkennung amtlicher Verkehrszeichen ist
+  dies ein klarer semantischer Fehl- bzw. Fremdlabel-Fall.
+- In `preview_010.jpg` sind Baustellen-/Zutritts-Informationstafeln als
+  `Traffic Sign` markiert. Diese Beispiele zeigen, dass die breite Quellklasse
+  nicht zuverlässig zwischen Verkehrszeichen und sonstiger Beschilderung
+  unterscheidet.
+- In `preview_001.jpg` trägt ein Fahrradsymbol die Klasse
+  `Damaged Traffic Sign`; eine Beschädigung ist in der verkleinerten Vorschau
+  nicht eindeutig erkennbar. Dieser Fall bleibt unbestätigt und müsste am
+  Originalbild geprüft werden.
+- Die beiden Klassen `Traffic Sign` und `Damaged Traffic Sign` beschreiben
+  keine konkreten Verkehrszeichenarten, Länder oder rechtlichen Bedeutungen.
+  Die Stichprobe enthält englischsprachige und nicht-deutsche Beschilderung.
+
+### Konsequenz für die Entwicklung
+
+Der Datensatz ist als Quelle für allgemeine Objekt-/Schildregionen interessant,
+aber in der vorliegenden Form nicht als saubere Ground Truth für einen
+Verkehrszeichen-Detektor mit rechtlich relevanten Klassen freigegeben. Ein
+formal erfolgreiches COCO-Audit darf nicht mit semantischer Datenqualität
+gleichgesetzt werden.
+
+Der reale Detektor-Trainingsworkflow bleibt deshalb gesperrt und wurde nicht
+gestartet. Vor einem Training braucht es eine größere manuelle Stichprobe mit
+Entscheidungen `gültiges Verkehrszeichen`, `sonstige Beschilderung` und
+`unklar`, plus eine getrennte Bewertung der Box-Geometrie. Die Originaldaten
+und das Testsplit bleiben unverändert; es wurden keine Nutzerfotos verwendet.
