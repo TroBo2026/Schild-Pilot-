@@ -80,25 +80,41 @@ def _image_counts(
     ]
     candidates.sort(key=lambda item: item["score"], reverse=True)
 
-    matched: set[int] = set()
-    true_positives = 0
-    false_positives = 0
+    # Build valid prediction -> ground-truth edges. A maximum-cardinality
+    # bipartite matching avoids losing a possible TP through an early,
+    # locally best assignment. This is a fixed-threshold diagnostic, not
+    # COCO's score-ordered AP matching.
+    overlaps: list[list[tuple[float, int]]] = []
     for prediction in candidates:
-        best_index = None
-        best_iou = 0.0
+        eligible = []
         for index, truth in enumerate(prepared_truth):
-            if index in matched or truth["label"] != prediction["label"]:
+            if truth["label"] != prediction["label"]:
                 continue
             overlap = box_iou(prediction["box"], truth["box"])
-            if overlap > best_iou:
-                best_index, best_iou = index, overlap
-        if best_index is not None and best_iou >= iou_threshold:
-            matched.add(best_index)
-            true_positives += 1
-        else:
-            false_positives += 1
+            if overlap >= iou_threshold:
+                eligible.append((overlap, index))
+        eligible.sort(key=lambda item: (-item[0], item[1]))
+        overlaps.append([index for _, index in eligible])
 
-    false_negatives = len(prepared_truth) - len(matched)
+    owner_by_truth: dict[int, int] = {}
+
+    def assign(prediction_index: int, visited_truth: set[int]) -> bool:
+        for truth_index in overlaps[prediction_index]:
+            if truth_index in visited_truth:
+                continue
+            visited_truth.add(truth_index)
+            previous_owner = owner_by_truth.get(truth_index)
+            if previous_owner is None or assign(previous_owner, visited_truth):
+                owner_by_truth[truth_index] = prediction_index
+                return True
+        return False
+
+    for prediction_index in range(len(candidates)):
+        assign(prediction_index, set())
+
+    true_positives = len(owner_by_truth)
+    false_positives = len(candidates) - true_positives
+    false_negatives = len(prepared_truth) - true_positives
     return true_positives, false_positives, false_negatives
 
 
@@ -111,9 +127,10 @@ def evaluate_thresholds(
 ) -> dict:
     """Sweep score thresholds; choose an operating point on validation data.
 
-    This is a compact diagnostic, not COCO mAP. IoU must be in (0, 1].
-    Callers must only use the selected threshold on a separate test split
-    after selecting it on validation data.
+    This is a compact fixed-threshold diagnostic, not COCO mAP. Matching
+    maximizes the number of valid one-to-one pairs for each image. Callers
+    must select thresholds on validation data and evaluate once on a
+    separate test split.
     """
     if len(predictions_by_image) != len(ground_truths_by_image):
         raise ValueError("Vorhersagen und Ground Truth müssen gleich viele Bilder enthalten.")

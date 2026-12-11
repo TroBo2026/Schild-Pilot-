@@ -41,6 +41,25 @@ class DetectionMetricsTests(unittest.TestCase):
         self.assertEqual((result["true_positives"], result["false_positives"],
                           result["false_negatives"]), (1, 1, 0))
 
+    def test_maximum_matching_avoids_greedy_assignment_trap(self):
+        # Prediction 1 qualifies for both truths and prefers A by IoU.
+        # Prediction 2 qualifies only for A. Greedy matching gets one TP;
+        # maximum-cardinality matching reassigns prediction 1 to B and gets two.
+        result = evaluate_thresholds(
+            [[
+                {"box": [2, 0, 12, 10], "label": 1, "score": 0.9},
+                {"box": [0, 0, 10, 10], "label": 1, "score": 0.8},
+            ]],
+            [[
+                {"box": [0, 0, 10, 10], "label": 1},
+                {"box": [4, 0, 14, 10], "label": 1},
+            ]],
+            score_thresholds=[0.5],
+            iou_threshold=0.5,
+        )["best"]
+        self.assertEqual((result["true_positives"], result["false_positives"],
+                          result["false_negatives"]), (2, 0, 0))
+
     def test_validation_sweep_selects_best_operating_point(self):
         predictions = [
             [
